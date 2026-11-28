@@ -4,6 +4,7 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
+import tally_ledger
 from auth import current_user, require_roles
 from db import audit, connect, row_to_dict, rows_to_list
 from policies import assert_council_active
@@ -34,6 +35,47 @@ def get_council(council_id: int, user=Depends(current_user)):
         if not row:
             raise HTTPException(404, "议事会不存在")
         return row_to_dict(row)
+
+
+@router.get("/{council_id}/quorum-health")
+def quorum_health(council_id: int, user=Depends(current_user)):
+    """法定体检：正式已过线状态的提案，按票面出席复核法定线，不足者点名。"""
+    with connect() as conn:
+        tally_ledger.ensure_tables(conn)
+        council = conn.execute("SELECT * FROM councils WHERE id=?", (council_id,)).fetchone()
+        if not council:
+            raise HTTPException(404, "议事会不存在")
+        props = conn.execute(
+            "SELECT * FROM proposals WHERE council_id=? AND status IN ('passed','queued','executed') "
+            "ORDER BY id",
+            (council_id,),
+        ).fetchall()
+        violations = []
+        for prop in props:
+            sums = tally_ledger.ballot_sums(conn, prop["id"])
+            total, _col, _ok = tally_ledger.snapshot_verified_total(conn, prop["snapshot_id"])
+            cast = sums["cast"]
+            turnout_bps = int((cast / total) * 10000) if total > 0 else 0
+            if turnout_bps < council["quorum_bps"]:
+                violations.append(
+                    {
+                        "proposal_id": prop["id"],
+                        "code": prop["code"],
+                        "status": prop["status"],
+                        "ballot_cast_power": cast,
+                        "total_power": total,
+                        "turnout_bps": turnout_bps,
+                        "quorum_bps": council["quorum_bps"],
+                    }
+                )
+        return {
+            "council_id": council_id,
+            "council_code": council["code"],
+            "quorum_bps": council["quorum_bps"],
+            "pass_bps": council["pass_bps"],
+            "checked": len(props),
+            "violations": violations,
+        }
 
 
 @router.post("")

@@ -14,6 +14,12 @@ window.VSProposals = {
     async publish(id){ try{ await VSApi.publishProposal(id, this.pub); await this.load(); await this.open(id); } catch(e){ this.err=e.message; } },
     async tally(id){ try{ await VSApi.tallyProposal(id); await this.load(); await this.open(id); } catch(e){ this.err=e.message; } },
     async cancel(id){ try{ await VSApi.cancelProposal(id); await this.load(); } catch(e){ this.err=e.message; } },
+    statusClass(s){
+      if (s === "passed" || s === "executed") return "ok";
+      if (s === "failed" || s === "cancelled") return "bad";
+      if (s === "voting" || s === "queued") return "warn";
+      return "";
+    },
   },
   template: `
   <div>
@@ -37,7 +43,7 @@ window.VSProposals = {
           <tbody>
             <tr v-for="r in rows" :key="r.id">
               <td>{{ r.code }}</td><td>{{ r.title }}</td>
-              <td><span class="tag">{{ r.status }}</span></td>
+              <td><span class="tag" :class="statusClass(r.status)">{{ r.status }}</span></td>
               <td>{{ r.yes_power }} / {{ r.no_power }} / {{ r.abstain_power }}</td>
               <td>
                 <button class="btn ghost" @click="open(r.id)">打开</button>
@@ -58,6 +64,24 @@ window.VSProposals = {
       <h2>提案详情 {{ detail.code }}</h2>
       <p>{{ detail.body }}</p>
       <p>调用摘要：{{ detail.calldata_digest }} · 快照 {{ detail.snapshot_id }}</p>
+      <div v-if="detail.tally_records && detail.tally_records.length">
+        <h3>计票台账（法定对与结果同票可联查）</h3>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>结果</th><th>出席算力</th><th>法定线</th><th>通过线</th><th>法定</th><th>计票人</th></tr></thead>
+            <tbody>
+              <tr v-for="t in detail.tally_records" :key="t.id">
+                <td><span class="tag" :class="t.result==='passed' ? 'ok' : (t.result==='failed' ? 'bad' : 'warn')">{{ t.result }}</span></td>
+                <td>{{ t.cast_power }} / {{ t.total_power }}</td>
+                <td>{{ t.quorum_bps }} bps</td>
+                <td>{{ t.pass_bps }} bps</td>
+                <td>{{ t.quorum_reached ? '已达' : '未达' }}</td>
+                <td>{{ t.actor }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
     </div>
   </div>`
 };

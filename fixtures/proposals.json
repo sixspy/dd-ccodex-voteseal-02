@@ -83,5 +83,22 @@
     "voting_ends_at": 1732400000.0,
     "created_at": 1732290000.0,
     "note": ""
+  },
+  {
+    "code": "PROP-LOWQ",
+    "council_id": 2,
+    "snapshot_id": 1,
+    "title": "实验议事会低出席计票事故复现",
+    "body": "票面零出席，列面影子算力虚高；投票窗已截止，用于复现出席不足仍被计成 passed 的事故。",
+    "calldata_digest": "cd_lowq_06",
+    "status": "voting",
+    "author": "delegate",
+    "yes_power": 1800,
+    "no_power": 100,
+    "abstain_power": 0,
+    "published_at": 1732600000.0,
+    "voting_ends_at": 1732680000.0,
+    "created_at": 1732590000.0,
+    "note": "voteseal-02 夹具：出席不足仍 tally 为 passed"
   }
 ]

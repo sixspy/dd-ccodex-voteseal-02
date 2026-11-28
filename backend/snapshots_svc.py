@@ -6,6 +6,7 @@ import time
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
+import tally_ledger
 from auth import current_user, require_roles
 from db import audit, connect, row_to_dict, rows_to_list
 from locks import release, try_acquire
@@ -42,6 +43,26 @@ def get_snapshot(snapshot_id: int, user=Depends(current_user)):
         data = row_to_dict(snap)
         data["rows"] = rows
         return data
+
+
+@router.get("/{snapshot_id}/verify")
+def verify_snapshot(snapshot_id: int, user=Depends(current_user)):
+    """跨表对账：明细行合计 vs 快照总算力列，供计票分母复核。"""
+    with connect() as conn:
+        snap = conn.execute("SELECT * FROM power_snapshots WHERE id=?", (snapshot_id,)).fetchone()
+        if not snap:
+            raise HTTPException(404, "快照不存在")
+        rows_total, column_total, reconciled = tally_ledger.snapshot_verified_total(
+            conn, snapshot_id
+        )
+        return {
+            "snapshot_id": snapshot_id,
+            "code": snap["code"],
+            "status": snap["status"],
+            "column_total": column_total,
+            "rows_total": rows_total,
+            "reconciled": reconciled,
+        }
 
 
 @router.post("")
